@@ -405,8 +405,19 @@
       width: 98mm;
       height: 76mm;
       object-fit: contain;
+      transform-origin: center center;
+      user-select: none;
     }
     .folklor-artwork-img { object-fit: cover; }
+    .custom-artwork-img,
+    .custom-full-bg {
+      cursor: grab;
+      touch-action: none;
+    }
+    .custom-artwork-img:active,
+    .custom-full-bg:active {
+      cursor: grabbing;
+    }
     .custom-full-bg {
       display: none;
       position: absolute;
@@ -414,7 +425,37 @@
       width: 156mm;
       height: 101mm;
       object-fit: cover;
+      transform-origin: center center;
+      user-select: none;
       z-index: 0;
+    }
+    .custom-art-controls {
+      margin-top: 6px;
+      padding: 8px 9px;
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: #334155;
+    }
+    .custom-art-controls .slider-row {
+      display: grid;
+      grid-template-columns: 78px 1fr 44px;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .custom-art-controls input[type="range"] {
+      width: 100%;
+      padding: 0;
+      margin: 0;
+      border: none;
+    }
+    .custom-art-controls .val-badge {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: #1E293B;
     }
     .trim-box { z-index: 2; }
     .press-sheet[data-style="folklor"] .bleed-box { background: #F4F3EE; }
@@ -423,6 +464,7 @@
     .press-sheet[data-style="vlastni_logo"] #logoSlot { display: none !important; }
     .press-sheet[data-style="vlastni_logo"] .custom-artwork-img { display: block; }
     .press-sheet[data-style="vlastni_pozadi"] .custom-full-bg { display: block; }
+    .press-sheet[data-style="vlastni_pozadi"] .trim-box { pointer-events: none; }
     .press-sheet[data-style="vlastni_pozadi"] #logoSlot,
     .press-sheet[data-style="vlastni_pozadi"] .vertical-divider { display: none !important; }
     .press-sheet[data-hide-front="on"] .front-variety-block { display: none !important; }
@@ -522,13 +564,42 @@
           </label>
           <button type="button" id="btnClearCustomArt" class="hidden" title="Vrátit výchozí grafiku Salajka">↩️ Výchozí</button>
         </div>
-        <div id="customArtOptions" class="hidden" style="font-size:11.5px;color:#4B5563;display:flex;gap:10px;flex-wrap:wrap;margin-top:3px;">
-          <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500;cursor:pointer;">
-            <input type="checkbox" id="chkHideFront" style="width:auto;margin:0;" /> Skrýt texty vpředu
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500;cursor:pointer;">
-            <input type="checkbox" id="chkHideBack" style="width:auto;margin:0;" /> Skrýt pravý panel
-          </label>
+        <div id="customArtOptions" class="custom-art-controls hidden">
+          <div style="font-weight:700;color:#1E3A8A;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+            <span>Umístění a velikost (lze i táhnout myší)</span>
+            <button type="button" id="btnResetArtPos" style="padding:2px 6px;font-size:11px;">🎯 Vycentrovat</button>
+          </div>
+          <div class="slider-row">
+            <span>Velikost</span>
+            <input type="range" id="artScale" min="20" max="250" step="1" value="100" />
+            <span class="val-badge" id="artScaleVal">100 %</span>
+          </div>
+          <div class="slider-row">
+            <span>Posun X</span>
+            <input type="range" id="artX" min="-60" max="60" step="0.5" value="0" />
+            <span class="val-badge" id="artXVal">0 mm</span>
+          </div>
+          <div class="slider-row">
+            <span>Posun Y</span>
+            <input type="range" id="artY" min="-50" max="50" step="0.5" value="0" />
+            <span class="val-badge" id="artYVal">0 mm</span>
+          </div>
+          <div class="field" style="margin:6px 0 6px;">
+            <label for="artFit" style="font-size:11px;margin-bottom:2px;">Přizpůsobení obrázku</label>
+            <select id="artFit" style="padding:4px 6px;font-size:12px;">
+              <option value="contain">Zachovat poměr stran (celý obrázek)</option>
+              <option value="cover">Vyplnit a oříznout (cover)</option>
+              <option value="fill">Roztáhnout přesně na rozměr (fill)</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500;cursor:pointer;">
+              <input type="checkbox" id="chkHideFront" style="width:auto;margin:0;" /> Skrýt texty vpředu
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500;cursor:pointer;">
+              <input type="checkbox" id="chkHideBack" style="width:auto;margin:0;" /> Skrýt pravý panel
+            </label>
+          </div>
         </div>
       </div>
 
@@ -789,7 +860,9 @@
   <script>
     const STORAGE_KEY = 'salajka_etikety_templates_v1';
     const CUSTOM_ART_KEY = 'salajka_custom_artwork_v1';
+    const CUSTOM_ART_TRANSFORM_KEY = 'salajka_custom_artwork_transform_v1';
     let customArtworkDataUrl = '';
+    let artTransform = { scale: 100, x: 0, y: 0, fit: 'contain' };
     const CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxxXAwGkXM7ppmauIDXvW71aCX70IGk_srL7c7ea-RAAEMfN-RGgEWZAeV4Kc97AE8T/exec';
     const DEFAULT_INGREDIENTS = 'hrozny, konzervanty a antioxidanty (oxid siřičitý)';
     const DEFAULT_ALLERGENS = 'Obsahuje oxid siřičitý';
@@ -1059,9 +1132,17 @@
       $('btnClearCustomArt').classList.toggle('hidden', !customArtworkDataUrl);
       $('customArtOptions').classList.toggle('hidden', !isCustomStyle);
       if (customArtworkDataUrl) {
+        const tf = `translate(${artTransform.x}mm, ${artTransform.y}mm) scale(${artTransform.scale / 100})`;
         $('customFrontImg').src = customArtworkDataUrl;
+        $('customFrontImg').style.transform = tf;
+        $('customFrontImg').style.objectFit = artTransform.fit;
         $('customFullBg').src = customArtworkDataUrl;
+        $('customFullBg').style.transform = tf;
+        $('customFullBg').style.objectFit = artTransform.fit;
       }
+      $('artScaleVal').textContent = `${artTransform.scale} %`;
+      $('artXVal').textContent = `${artTransform.x} mm`;
+      $('artYVal').textContent = `${artTransform.y} mm`;
       const m = d.alkohol.match(/^([0-9]+(?:[,\.][0-9]+)?\s*%)\s*(.*)$/);
 
       $('out_front_nazev').textContent = d.odrudy_nazev;
@@ -1268,9 +1349,79 @@
       e.target.value = '';
     });
 
+    function saveArtTransform() {
+      try { localStorage.setItem(CUSTOM_ART_TRANSFORM_KEY, JSON.stringify(artTransform)); } catch (e) {}
+    }
+
+    function syncArtSlidersFromState() {
+      $('artScale').value = String(artTransform.scale);
+      $('artX').value = String(artTransform.x);
+      $('artY').value = String(artTransform.y);
+      $('artFit').value = artTransform.fit;
+    }
+
+    ['artScale', 'artX', 'artY', 'artFit'].forEach((id) => {
+      $(id).addEventListener('input', () => {
+        artTransform.scale = Number($('artScale').value) || 100;
+        artTransform.x = Number($('artX').value) || 0;
+        artTransform.y = Number($('artY').value) || 0;
+        artTransform.fit = $('artFit').value || 'contain';
+        saveArtTransform();
+        renderPreview();
+      });
+    });
+
+    $('btnResetArtPos').addEventListener('click', () => {
+      artTransform = { scale: 100, x: 0, y: 0, fit: $('f_styl').value === 'vlastni_pozadi' ? 'cover' : 'contain' };
+      syncArtSlidersFromState();
+      saveArtTransform();
+      renderPreview();
+    });
+
+    // Přímé posouvání vlastního loga / pozadí tažením myší na náhledu etikety
+    function attachDragToImage(imgEl) {
+      let dragging = false;
+      let startClientX = 0, startClientY = 0, startX = 0, startY = 0, pxPerMm = 3.78;
+      imgEl.addEventListener('pointerdown', (e) => {
+        if (!customArtworkDataUrl) return;
+        dragging = true;
+        startClientX = e.clientX;
+        startClientY = e.clientY;
+        startX = artTransform.x;
+        startY = artTransform.y;
+        const rect = $('pressSheet').getBoundingClientRect();
+        pxPerMm = rect.width / 168 || 3.78;
+        imgEl.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      imgEl.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dxMm = (e.clientX - startClientX) / pxPerMm;
+        const dyMm = (e.clientY - startClientY) / pxPerMm;
+        artTransform.x = Math.max(-60, Math.min(60, Math.round((startX + dxMm) * 2) / 2));
+        artTransform.y = Math.max(-50, Math.min(50, Math.round((startY + dyMm) * 2) / 2));
+        syncArtSlidersFromState();
+        renderPreview();
+      });
+      const stopDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        saveArtTransform();
+      };
+      imgEl.addEventListener('pointerup', stopDrag);
+      imgEl.addEventListener('pointercancel', stopDrag);
+    }
+    attachDragToImage($('customFrontImg'));
+    attachDragToImage($('customFullBg'));
+
     $('btnClearCustomArt').addEventListener('click', () => {
       customArtworkDataUrl = '';
-      try { localStorage.removeItem(CUSTOM_ART_KEY); } catch (err) {}
+      artTransform = { scale: 100, x: 0, y: 0, fit: 'contain' };
+      syncArtSlidersFromState();
+      try {
+        localStorage.removeItem(CUSTOM_ART_KEY);
+        localStorage.removeItem(CUSTOM_ART_TRANSFORM_KEY);
+      } catch (err) {}
       if ($('f_styl').value === 'vlastni_logo' || $('f_styl').value === 'vlastni_pozadi') {
         $('f_styl').value = 'klasik';
       }
@@ -1503,7 +1654,19 @@
     });
 
     (async () => {
-      try { customArtworkDataUrl = localStorage.getItem(CUSTOM_ART_KEY) || ''; } catch (e) {}
+      try {
+        customArtworkDataUrl = localStorage.getItem(CUSTOM_ART_KEY) || '';
+        const savedTf = JSON.parse(localStorage.getItem(CUSTOM_ART_TRANSFORM_KEY) || 'null');
+        if (savedTf && typeof savedTf === 'object') {
+          artTransform = {
+            scale: Number(savedTf.scale) || 100,
+            x: Number(savedTf.x) || 0,
+            y: Number(savedTf.y) || 0,
+            fit: savedTf.fit || 'contain'
+          };
+          syncArtSlidersFromState();
+        }
+      } catch (e) {}
       await loadSvgs();
       try {
         const res = await fetch('data/odrudy.csv');
