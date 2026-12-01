@@ -399,15 +399,34 @@
     .metric-alcohol .alc-num { font-size: 13.5pt; }
 
     /* Řízení tiskových vrstev a stylu etikety */
-    .folklor-artwork-img {
+    .folklor-artwork-img,
+    .custom-artwork-img {
       display: none;
       width: 98mm;
       height: 76mm;
-      object-fit: cover;
+      object-fit: contain;
     }
+    .folklor-artwork-img { object-fit: cover; }
+    .custom-full-bg {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 156mm;
+      height: 101mm;
+      object-fit: cover;
+      z-index: 0;
+    }
+    .trim-box { z-index: 2; }
     .press-sheet[data-style="folklor"] .bleed-box { background: #F4F3EE; }
     .press-sheet[data-style="folklor"] #logoSlot { display: none !important; }
     .press-sheet[data-style="folklor"] .folklor-artwork-img { display: block; }
+    .press-sheet[data-style="vlastni_logo"] #logoSlot { display: none !important; }
+    .press-sheet[data-style="vlastni_logo"] .custom-artwork-img { display: block; }
+    .press-sheet[data-style="vlastni_pozadi"] .custom-full-bg { display: block; }
+    .press-sheet[data-style="vlastni_pozadi"] #logoSlot,
+    .press-sheet[data-style="vlastni_pozadi"] .vertical-divider { display: none !important; }
+    .press-sheet[data-hide-front="on"] .front-variety-block { display: none !important; }
+    .press-sheet[data-hide-back="on"] .back-panel { display: none !important; }
     .press-sheet[data-style="folklor"] .vertical-divider {
       background: linear-gradient(180deg, #A98237 0%, #D9B664 48%, #9A7329 100%);
     }
@@ -425,6 +444,8 @@
     .press-sheet[data-mode="spot"] .layer-cmyk-base,
     .press-sheet[data-mode="spot"] .layer-depth-shadow,
     .press-sheet[data-mode="spot"] .folklor-artwork-img,
+    .press-sheet[data-mode="spot"] .custom-artwork-img,
+    .press-sheet[data-mode="spot"] .custom-full-bg,
     .press-sheet[data-mode="spot"] .front-variety-block,
     .press-sheet[data-mode="spot"] .vertical-divider,
     .press-sheet[data-mode="spot"] .back-panel { visibility: hidden !important; }
@@ -491,7 +512,24 @@
         <select id="f_styl">
           <option value="klasik">Klasický (modrá vlnka, bílý podklad)</option>
           <option value="folklor">Folklorní (moravský ornament, krémový)</option>
+          <option value="vlastni_logo">Vlastní grafika (nahradí logo a ornament)</option>
+          <option value="vlastni_pozadi">Vlastní celá etiketa (pozadí 156×101 mm)</option>
         </select>
+        <div class="btn-row" style="margin-top:6px;margin-bottom:4px;">
+          <label class="file-btn" style="background:#EFF6FF;border-color:#93C5FD;color:#1E3A8A;">
+            🖼️ Nahrát jinou etiketu (SVG / PNG / JPG)
+            <input type="file" id="customArtworkUpload" accept=".svg,.png,.jpg,.jpeg,.webp,image/*" style="display:none" />
+          </label>
+          <button type="button" id="btnClearCustomArt" class="hidden" title="Vrátit výchozí grafiku Salajka">↩️ Výchozí</button>
+        </div>
+        <div id="customArtOptions" class="hidden" style="font-size:11.5px;color:#4B5563;display:flex;gap:10px;flex-wrap:wrap;margin-top:3px;">
+          <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500;cursor:pointer;">
+            <input type="checkbox" id="chkHideFront" style="width:auto;margin:0;" /> Skrýt texty vpředu
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500;cursor:pointer;">
+            <input type="checkbox" id="chkHideBack" style="width:auto;margin:0;" /> Skrýt pravý panel
+          </label>
+        </div>
       </div>
 
       <div class="grid-2">
@@ -669,10 +707,12 @@
           </svg>
 
           <div class="bleed-box">
+            <img class="custom-full-bg" id="customFullBg" alt="Vlastní pozadí etikety" />
             <div class="trim-box">
               <section class="front-panel">
                 <div class="logo-artwork-wrap" id="logoSlot"></div>
                 <img class="logo-artwork-wrap folklor-artwork-img" src="assets/logo_salajka_folklor.png" alt="Vinařství Salajka — folklorní motiv" />
+                <img class="logo-artwork-wrap custom-artwork-img" id="customFrontImg" alt="Vlastní grafika etikety" />
                 <div class="front-variety-block">
                   <div class="front-variety-name" id="out_front_nazev"></div>
                   <div class="front-classification" id="out_front_zatrid"></div>
@@ -748,6 +788,8 @@
   <script src="scripts/qr_svg.js"></script>
   <script>
     const STORAGE_KEY = 'salajka_etikety_templates_v1';
+    const CUSTOM_ART_KEY = 'salajka_custom_artwork_v1';
+    let customArtworkDataUrl = '';
     const CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxxXAwGkXM7ppmauIDXvW71aCX70IGk_srL7c7ea-RAAEMfN-RGgEWZAeV4Kc97AE8T/exec';
     const DEFAULT_INGREDIENTS = 'hrozny, konzervanty a antioxidanty (oxid siřičitý)';
     const DEFAULT_ALLERGENS = 'Obsahuje oxid siřičitý';
@@ -824,7 +866,7 @@
         bilkoviny: (r.bilkoviny || '0 g').trim(),
         sul: (r.sul || '0 g').trim(),
         qr_rezim: ['elabel', 'text', 'url'].includes(r.qr_rezim) ? r.qr_rezim : 'elabel',
-        styl_etikety: ['klasik', 'folklor'].includes(r.styl_etikety) ? r.styl_etikety : 'klasik'
+        styl_etikety: ['klasik', 'folklor', 'vlastni_logo', 'vlastni_pozadi'].includes(r.styl_etikety) ? r.styl_etikety : 'klasik'
       };
     }
 
@@ -1007,7 +1049,19 @@
       const d = readFormData();
       sheet.setAttribute('data-mode', mode);
       sheet.setAttribute('data-shadow', shadow);
-      sheet.setAttribute('data-style', d.styl_etikety);
+      const effectiveStyle = ((d.styl_etikety === 'vlastni_logo' || d.styl_etikety === 'vlastni_pozadi') && !customArtworkDataUrl)
+        ? 'klasik'
+        : d.styl_etikety;
+      sheet.setAttribute('data-style', effectiveStyle);
+      sheet.setAttribute('data-hide-front', $('chkHideFront').checked ? 'on' : 'off');
+      sheet.setAttribute('data-hide-back', $('chkHideBack').checked ? 'on' : 'off');
+      const isCustomStyle = effectiveStyle === 'vlastni_logo' || effectiveStyle === 'vlastni_pozadi';
+      $('btnClearCustomArt').classList.toggle('hidden', !customArtworkDataUrl);
+      $('customArtOptions').classList.toggle('hidden', !isCustomStyle);
+      if (customArtworkDataUrl) {
+        $('customFrontImg').src = customArtworkDataUrl;
+        $('customFullBg').src = customArtworkDataUrl;
+      }
       const m = d.alkohol.match(/^([0-9]+(?:[,\.][0-9]+)?\s*%)\s*(.*)$/);
 
       $('out_front_nazev').textContent = d.odrudy_nazev;
@@ -1118,12 +1172,26 @@
       $('f_energie').value = `${kJ} kJ / ${kcal} kcal ve 100ml`;
     }
 
-    function updateSugarClassHint() {
+    function applySugarClassToField(cls) {
+      const el = $('f_zatrid_cukr');
+      const cur = el.value.trim();
+      const re = /(polosuché|polosladké|suché|sladké)/i;
+      if (re.test(cur)) {
+        el.value = cur.replace(re, cls);
+      } else if (cur) {
+        el.value = `${cur} • ${cls}`;
+      } else {
+        const base = $('f_zatrid_kratke').value.trim() || 'Moravské zemské víno';
+        el.value = `${base} • ${cls}`;
+      }
+    }
+
+    function updateSugarClassHint(applyToLabel = false) {
       const sugarGlRaw = $('f_cukr_gl').value.trim();
       const sugarGl = sugarGlRaw ? parseNum(sugarGlRaw) : parseNum($('f_cukry').value) * 10;
       const acidsGl = parseNum($('f_kyseliny').value);
       const hintEl = $('sugarClassHint');
-      if (!sugarGlRaw && !parseNum($('f_cukry').value)) {
+      if (!sugarGlRaw && !$('f_cukry').value.trim()) {
         hintEl.textContent = '';
         return;
       }
@@ -1132,6 +1200,7 @@
       else if (sugarGl <= 12 || (sugarGl <= 18 && (sugarGl - acidsGl) <= 10)) cls = 'polosuché';
       else if (sugarGl < 45) cls = 'polosladké';
       hintEl.textContent = `→ ${cls}`;
+      if (applyToLabel) applySugarClassToField(cls);
     }
 
     const energyTriggerIds = new Set(['f_alkohol', 'f_sacharidy', 'f_cukry', 'f_tuky', 'f_bilkoviny', 'f_kyseliny']);
@@ -1149,7 +1218,7 @@
         } else if (energyTriggerIds.has(id) && $('autoEnergy').checked) {
           recalcEnergy();
         }
-        if (id === 'f_cukry' || id === 'f_kyseliny') updateSugarClassHint();
+        if (id === 'f_cukry' || id === 'f_kyseliny') updateSugarClassHint(true);
         renderPreview();
         showStatus('Neuložené změny — klikněte na „Uložit změny“ nebo „Uložit jako nové“.', true, 0);
       });
@@ -1167,7 +1236,7 @@
         }
         if ($('autoEnergy').checked) recalcEnergy();
       }
-      updateSugarClassHint();
+      updateSugarClassHint(true);
       renderPreview();
       showStatus('Neuložené změny — klikněte na „Uložit změny“ nebo „Uložit jako nové“.', true, 0);
     });
@@ -1175,11 +1244,41 @@
     $('autoEnergy').addEventListener('change', () => {
       if ($('autoEnergy').checked) {
         recalcEnergy();
+        updateSugarClassHint(true);
         renderPreview();
-        showStatus('Energetická hodnota přepočítána dle EU 1169/2011.', false, 3000);
+        showStatus('Energetická hodnota i zatřídění cukru přepočítány.', false, 3000);
       }
     });
-    ['renderMode', 'shadowMode'].forEach((id) => $(id).addEventListener('input', renderPreview));
+    ['renderMode', 'shadowMode', 'chkHideFront', 'chkHideBack'].forEach((id) => $(id).addEventListener('input', renderPreview));
+
+    $('customArtworkUpload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        customArtworkDataUrl = reader.result;
+        if ($('f_styl').value !== 'vlastni_logo' && $('f_styl').value !== 'vlastni_pozadi') {
+          $('f_styl').value = 'vlastni_logo';
+        }
+        try { localStorage.setItem(CUSTOM_ART_KEY, customArtworkDataUrl); } catch (err) {}
+        renderPreview();
+        showStatus(`Nahrána vlastní etiketa: ${file.name} ✓`);
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    $('btnClearCustomArt').addEventListener('click', () => {
+      customArtworkDataUrl = '';
+      try { localStorage.removeItem(CUSTOM_ART_KEY); } catch (err) {}
+      if ($('f_styl').value === 'vlastni_logo' || $('f_styl').value === 'vlastni_pozadi') {
+        $('f_styl').value = 'klasik';
+      }
+      $('chkHideFront').checked = false;
+      $('chkHideBack').checked = false;
+      renderPreview();
+      showStatus('Obnovena výchozí grafika Vinařství Salajka.');
+    });
 
     function makeSafeFilename(str) {
       return String(str || 'etiketa')
@@ -1404,6 +1503,7 @@
     });
 
     (async () => {
+      try { customArtworkDataUrl = localStorage.getItem(CUSTOM_ART_KEY) || ''; } catch (e) {}
       await loadSvgs();
       try {
         const res = await fetch('data/odrudy.csv');
